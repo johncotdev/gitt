@@ -290,7 +290,7 @@ fn render_list(f: &mut Frame, area: Rect, app: &mut App) {
     f.render_stateful_widget(list, area, state);
 }
 
-fn render_diff(f: &mut Frame, area: Rect, app: &App) {
+fn render_diff(f: &mut Frame, area: Rect, app: &mut App) {
     let title = match app.mode {
         Mode::WorkingTree => app
             .file_state
@@ -313,18 +313,24 @@ fn render_diff(f: &mut Frame, area: Rect, app: &App) {
         Mode::Repos => " saved repos ".into(),
     };
     let focused = app.focus == Focus::Nav && app.pane == Pane::Diff;
-    // Virtualized: build + highlight only the rows in the visible window.
     let inner_h = area.height.saturating_sub(1) as usize; // minus the top rule row
-    let start = (app.diff_scroll as usize).min(app.diff_rows.len());
-    let visible: Vec<Line> = app
-        .diff_rows
-        .iter()
-        .enumerate()
-        .skip(start)
-        .take(inner_h)
-        .map(|(i, row)| {
+    let total = app.diff_rows.len();
+    let start = (app.diff_scroll as usize).min(total);
+    let end = (start + inner_h).min(total).min(app.diff_cache.len());
+
+    // Highlight each visible row at most once, ever, into a per-row cache. Scrolling then
+    // re-renders from cheap clones instead of re-highlighting every frame — so a multi-
+    // thousand-line diff stays smooth (only a newly revealed row pays to highlight).
+    for i in start..end {
+        if app.diff_cache[i].is_none() {
+            let line = app.diff_rows[i].to_line(&app.syntax_set, &app.theme);
+            app.diff_cache[i] = Some(line);
+        }
+    }
+    let visible: Vec<Line> = (start..end)
+        .map(|i| {
+            let mut line = app.diff_cache[i].as_ref().unwrap().clone();
             let cursor = i == app.diff_cursor;
-            let mut line = row.to_line(&app.syntax_set, &app.theme);
             let mark = if cursor { "▸" } else { " " };
             line.spans.insert(0, Span::styled(mark, Style::new().fg(Color::Cyan)));
             if cursor {

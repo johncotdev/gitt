@@ -8,6 +8,7 @@ use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 use ratatui::layout::Rect;
+use ratatui::text::Line;
 use ratatui::widgets::ListState;
 use syntect::highlighting::Theme;
 use syntect::parsing::SyntaxSet;
@@ -74,6 +75,7 @@ pub struct App {
     pub(crate) commit_file_state: ListState,
     pub(crate) commit_hash: String,
     pub(crate) diff_rows: Vec<DiffRow>,
+    pub(crate) diff_cache: Vec<Option<Line<'static>>>,
     pub(crate) diff_scroll: u16,
     pub(crate) diff_cursor: usize,
     pub(crate) input: String,
@@ -125,6 +127,7 @@ impl App {
             commit_file_state: ListState::default(),
             commit_hash: String::new(),
             diff_rows: Vec::new(),
+            diff_cache: Vec::new(),
             diff_scroll: 0,
             diff_cursor: 0,
             input: String::new(),
@@ -608,6 +611,8 @@ impl App {
             }
             _ => build_raw_rows(&text),
         };
+        // Reset the per-row highlight cache to match diff_rows; filled lazily on render.
+        self.diff_cache = vec![None; self.diff_rows.len()];
         self.diff_scroll = 0;
         self.diff_cursor = 0;
     }
